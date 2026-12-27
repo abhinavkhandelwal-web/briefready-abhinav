@@ -51,16 +51,25 @@ export async function POST(req: Request) {
 
   const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
   try {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: PROMPT }] },
-        contents: [{ parts: [{ text: request }] }],
-        generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA },
-      }),
-      signal: AbortSignal.timeout(30000),
-    });
+    // Retry once on a backup model if the first is busy or rate limited.
+    const ask = (name: string) =>
+      fetch(`https://generativelanguage.googleapis.com/v1beta/models/${name}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: PROMPT }] },
+          contents: [{ parts: [{ text: request }] }],
+          generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA },
+        }),
+        signal: AbortSignal.timeout(20000),
+      });
+
+    let res = await ask(model).catch(() => null);
+    if (!res || res.status === 429 || res.status >= 500) {
+      console.error("First attempt failed:", res?.status ?? "no response");
+      await new Promise((done) => setTimeout(done, 1500));
+      res = await ask("gemini-3.1-flash-lite");
+    }
     if (!res.ok) {
       console.error(res.status, await res.text());
       return fail(res.status === 429 ? "AI limit reached. Wait a minute and retry." : "The AI service failed. Please retry.", 502);
