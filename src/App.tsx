@@ -143,7 +143,7 @@ export default function App() {
             </button>
             <button onClick={() => setRequest(SAMPLE)}>Try a sample</button>
           </div>
-          <p className="note">Text is sent to Google’s AI. Remove names and private details first.</p>
+          <p className="note">Processed by Google AI. Don’t paste private details.</p>
           {busy && <div className="skeleton" aria-hidden="true"><i /><i /><i /></div>}
           <p role="status">{message}</p>
 
